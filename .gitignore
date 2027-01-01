@@ -1,0 +1,27 @@
+# Local runtime data
+config.json
+logs/
+recordings/
+.qinglu_replay/
+
+# Bundled binary (see README: FFmpeg acquisition)
+vendor/bin/ffmpeg.exe
+vendor/bin/ffmpeg
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+*.spec
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
