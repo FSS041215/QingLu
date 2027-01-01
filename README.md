@@ -15,6 +15,7 @@
 - **打开就能录**：不用建场景、加来源、调半天参数，适合随手录操作、录问题、录教程、录游戏片段。
 - **即时回放最近 N 分钟**：1 / 3 / 5 / 10 分钟可选，保存时缓冲不中断，可以反复保存。
 - **系统声音和麦克风分开选**：只录电脑声音、只录人声、两个一起录，或者录无声视频，都由你决定。
+- **声音比例可调**：系统声音和麦克风音量分别按百分比调（0–100%），录制前、录制中都能改，电脑声压人声时随手拉低就行。
 - **全局快捷键**：默认 `Ctrl+Alt+F9` 开始/停止录制，`Ctrl+Alt+F8` 保存回放，`Ctrl+Alt+F10` 呼出窗口，全部可以改。
 - **悬浮窗不会被录进去**：录制时顶部有黑白极简悬浮窗显示状态和时长，但它不会出现在录像里。
 - **每次录完都能自己命名**：录制一结束就能直接给文件起名字，不用进文件夹重命名，也不用对着一堆日期命名的视频猜哪个是哪个。
@@ -68,6 +69,7 @@ Honestly, I built QingLu because I could never find a screen recorder that was s
 
 - **Instant replay**: keep the last 1 / 3 / 5 / 10 minutes and save on demand, repeatedly, without interrupting the buffer.
 - **System audio and microphone, separately**: record either, both mixed together, or neither.
+- **Adjustable volume mix**: set system audio and microphone levels separately (0–100%), before or during recording.
 - **Global hotkeys**: `Ctrl+Alt+F9` record/stop, `Ctrl+Alt+F8` save replay, `Ctrl+Alt+F10` show/hide — all customizable.
 - **Overlay that stays out of your video**: a minimal black-and-white recording indicator that never appears in the recording itself.
 - **Rename right after saving**: name the file immediately instead of digging through folders later.
