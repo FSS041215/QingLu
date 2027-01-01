@@ -32,6 +32,7 @@ from .audio import (
     SAMPLE_RATE,
     AudioCapture,
     AudioError,
+    GainController,
     RecordAudioSink,
     RingAudioSink,
     mix_pcm_to_raw,
@@ -68,6 +69,8 @@ class RecordingOptions:
     draw_mouse: bool = True
     system_audio: bool = False  # 录制系统声音（WASAPI 环回）
     mic_audio: bool = False  # 录制麦克风
+    system_volume: int = 100  # 系统声音录制音量 0~100%
+    mic_volume: int = 100  # 麦克风录制音量 0~100%
     replay_seconds: int = 0  # > 0 表示即时回放模式，缓冲最近 N 秒
 
 
@@ -299,6 +302,7 @@ class Recorder:
         self._save_error_at = 0.0
         # 录音相关
         self._capture: AudioCapture | None = None
+        self._gains = GainController()
         self._sink: RecordAudioSink | RingAudioSink | None = None
         self._tmp_dir: Path | None = None
         self._progress_mode = False
@@ -310,6 +314,10 @@ class Recorder:
     # ---------- 对外接口 ----------
     def set_on_event(self, callback) -> None:
         self._on_event = callback
+
+    def set_audio_volumes(self, system: int, mic: int) -> None:
+        """实时设置录制音量百分比（0~100），对录制中与回放缓冲中的采集立即生效。"""
+        self._gains.set_all(system, mic)
 
     def snapshot(self) -> RecorderSnapshot:
         with self._lock:
@@ -600,7 +608,8 @@ class Recorder:
                 self._finish_failure(f"无法创建临时文件夹：{exc.strerror or exc}", remove_output=False)
                 return
             sink = RecordAudioSink(tmp_dir)
-            capture = AudioCapture(options.system_audio, options.mic_audio, sink)
+            self._gains.set_all(options.system_volume, options.mic_volume)
+            capture = AudioCapture(options.system_audio, options.mic_audio, sink, gains=self._gains)
             try:
                 capture.start()
             except AudioError as exc:
@@ -830,7 +839,8 @@ class Recorder:
         want_audio = bool(options.system_audio or options.mic_audio)
         if want_audio:
             ring = RingAudioSink(buffer_dir, keep_seconds=float(options.replay_seconds))
-            capture = AudioCapture(options.system_audio, options.mic_audio, ring)
+            self._gains.set_all(options.system_volume, options.mic_volume)
+            capture = AudioCapture(options.system_audio, options.mic_audio, ring, gains=self._gains)
             try:
                 capture.start()
             except AudioError as exc:

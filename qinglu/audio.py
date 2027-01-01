@@ -52,6 +52,54 @@ def _create_flags() -> int:
 # ------------------------------------------------------------------ PCM 基础
 
 
+def _clamp_percent(value: int) -> int:
+    try:
+        pct = int(value)
+    except (TypeError, ValueError):
+        return 100
+    return 0 if pct < 0 else (100 if pct > 100 else pct)
+
+
+def _scale_s16(data: bytes, percent: int) -> bytes:
+    """按 0~100% 衰减 16bit PCM；100% 原样返回，0% 返回静音，不会溢出。"""
+    pct = _clamp_percent(percent)
+    if pct >= 100 or not data:
+        return data
+    if pct <= 0:
+        return bytes(len(data))
+    factor = pct / 100.0
+    arr = array.array("h")
+    arr.frombytes(data)
+    return array.array("h", (int(v * factor) for v in arr)).tobytes()
+
+
+class GainController:
+    """线程安全的分路录制音量控制器，采集线程每 20ms 读取一次，支持录制中实时调节。"""
+
+    def __init__(self, system: int = 100, mic: int = 100):
+        self._lock = threading.Lock()
+        self._values = {"sys": _clamp_percent(system), "mic": _clamp_percent(mic)}
+
+    def set_volume(self, src: str, percent: int) -> None:
+        pct = _clamp_percent(percent)
+        with self._lock:
+            if src in self._values:
+                self._values[src] = pct
+
+    def set_all(self, system: int, mic: int) -> None:
+        with self._lock:
+            self._values["sys"] = _clamp_percent(system)
+            self._values["mic"] = _clamp_percent(mic)
+
+    def get_volume(self, src: str) -> int:
+        with self._lock:
+            return self._values.get(src, 100)
+
+    def snapshot(self) -> dict[str, int]:
+        with self._lock:
+            return dict(self._values)
+
+
 def _to_stereo_s16(data: bytes, channels: int) -> bytes:
     """把 16bit PCM 规整为双声道（单声道复制到左右，多声道取前两路）。"""
     if channels == 2:
@@ -519,9 +567,10 @@ class RingAudioSink:
 class AudioCapture:
     """后台采集一路或两路音频（16bit / 48kHz / 立体声），写入 sink。"""
 
-    def __init__(self, system: bool, mic: bool, sink):
+    def __init__(self, system: bool, mic: bool, sink, gains: GainController | None = None):
         self._want = {"sys": bool(system), "mic": bool(mic)}
         self._sink = sink
+        self._gains = gains if gains is not None else GainController()
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._pa = None
@@ -531,6 +580,14 @@ class AudioCapture:
     @property
     def active(self) -> bool:
         return bool(self._threads)
+
+    def set_volume(self, src: str, percent: int) -> None:
+        """录制中实时调整某一路音量百分比（0~100）。"""
+        self._gains.set_volume(src, percent)
+
+    def set_volumes(self, system: int, mic: int) -> None:
+        """录制中实时调整两路音量百分比（0~100）。"""
+        self._gains.set_all(system, mic)
 
     def start(self) -> None:
         sources = [src for src in ("sys", "mic") if self._want[src]]
@@ -629,6 +686,7 @@ class AudioCapture:
                 pcm = _to_stereo_s16(data, channels)
                 if resample:
                     pcm = _resample_s16_stereo(pcm, rate)
+                pcm = _scale_s16(pcm, self._gains.get_volume(src))
                 try:
                     self._sink.write(src, pcm)
                 except Exception:  # noqa: BLE001

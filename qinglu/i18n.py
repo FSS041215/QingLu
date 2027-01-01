@@ -113,6 +113,10 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     "opt_capture_system": ("录制系统声音", "System audio", "錄製系統聲音"),
     "opt_capture_mic": ("录制麦克风", "Microphone", "錄製麥克風"),
     "opt_show_overlay": ("显示录制悬浮窗", "Floating overlay", "顯示錄製懸浮窗"),
+    "label_volume": ("录制音量", "Volume", "錄製音量"),
+    "vol_sys": ("系统声音", "System", "系統聲音"),
+    "vol_mic": ("麦克风", "Mic", "麥克風"),
+    "volume_hint": ("两条滑块分别调节系统声音与麦克风的录入音量（0–100%），录制中也可实时拖动", "Sliders set System / Mic capture levels (0–100%); adjustable live while recording", "兩條滑桿分別調整系統聲音與麥克風的錄入音量（0–100%），錄製中亦可即時拖動"),
     "audio_hint": ("系统声音 = 电脑内部播放的声音；麦克风 = 外界语音输入，两者可分开开关，同时录制会自动混音", "System audio = PC sound; Microphone = voice input. Toggle independently; both are mixed automatically", "系統聲音 = 電腦內部播放的聲音；麥克風 = 外界語音輸入，兩者可分開開關，同時錄製會自動混音"),
 
     # ---- 最近录制与命名 ----

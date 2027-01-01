@@ -1,6 +1,6 @@
 """配置模型、画质档位与持久化。
 
-配置优先写在程序所在目录（便携模式，程序目录下的 config.json），
+配置优先写在程序所在目录（便携模式，E:\\QingLu\\config.json），
 若目录不可写则回退到 %APPDATA%\\QingLu\\config.json。
 """
 from __future__ import annotations
@@ -23,6 +23,8 @@ MIN_DURATION = 0
 MAX_DURATION = 24 * 3600  # 24 小时
 MIN_REPLAY = 15
 MAX_REPLAY = 3600  # 即时回放最长 1 小时
+MIN_VOLUME = 0
+MAX_VOLUME = 100  # 音量百分比，仅衰减不放大
 REPLAY_PRESETS: tuple[int, ...] = (60, 180, 300, 600)
 
 
@@ -60,6 +62,8 @@ class AppConfig:
     show_on_stop: bool = True
     capture_system: bool = False  # 录制系统声音
     capture_mic: bool = False  # 录制麦克风
+    system_volume: int = 100  # 系统声音录制音量百分比 0~100
+    mic_volume: int = 100  # 麦克风录制音量百分比 0~100
     show_overlay: bool = True  # 显示录制悬浮窗
     overlay_x: int = -1  # 悬浮窗位置（-1 表示默认顶部居中）
     overlay_y: int = -1
@@ -195,6 +199,11 @@ class ConfigStore:
         if isinstance(val, str) and val in ("zh-CN", "en", "zh-TW"):
             cfg.language = val
 
+        for key in ("system_volume", "mic_volume"):
+            val = raw.get(key)
+            if isinstance(val, int) and not isinstance(val, bool) and MIN_VOLUME <= val <= MAX_VOLUME:
+                setattr(cfg, key, val)
+
         for key in ("overlay_x", "overlay_y"):
             val = raw.get(key)
             if isinstance(val, int) and not isinstance(val, bool) and -30000 <= val <= 30000:
@@ -230,6 +239,11 @@ class ConfigStore:
                         raise ValueError("回放时长必须是整数秒")
                     if not (MIN_REPLAY <= value <= MAX_REPLAY):
                         raise ValueError("回放时长需在 15 ~ 3600 秒之间")
+                elif key in ("system_volume", "mic_volume"):
+                    if isinstance(value, bool) or not isinstance(value, int):
+                        raise ValueError("录制音量必须是整数百分比")
+                    if not (MIN_VOLUME <= value <= MAX_VOLUME):
+                        raise ValueError("录制音量需在 0 ~ 100% 之间")
                 elif key in ("overlay_x", "overlay_y"):
                     if isinstance(value, bool) or not isinstance(value, int):
                         raise ValueError("悬浮窗位置必须是整数")

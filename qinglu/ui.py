@@ -19,7 +19,9 @@ from .config import (
     ConfigStore,
     MAX_DURATION,
     MAX_REPLAY,
+    MAX_VOLUME,
     MIN_REPLAY,
+    MIN_VOLUME,
     QUALITY_ORDER,
     QUALITY_PRESETS,
     REPLAY_PRESETS,
@@ -100,7 +102,7 @@ EM_SELECTALL = 0x00B1
 EM_SETLIMITTEXT = 0x00C5
 
 LOGICAL_W = 880
-LOGICAL_H = 836
+LOGICAL_H = 896
 
 NULL_PEN = 8
 NULL_BRUSH = 5
@@ -186,6 +188,7 @@ class MainWindow:
         self._setting_edit = False
         self._dur_draft: int | None = self._cfg.duration_seconds
         self._tracking_mouse = False
+        self._drag_vol: str | None = None
 
         self.flash: dict[str, str] | None = None
         self.latest: dict | None = None
@@ -452,7 +455,7 @@ class MainWindow:
 
         # 设置卡片
         sx, sy, sw = 24, 186, 832
-        z["settings"] = (sx, sy, sw, 516)
+        z["settings"] = (sx, sy, sw, 576)
         z["set_header"] = (sx + 24, sy + 18, 300, 20)
         z["set_lock_note"] = (sx + sw - 264, sy + 18, 240, 20)
         label_x = sx + 24
@@ -564,10 +567,27 @@ class MainWindow:
             ("show_overlay", "opt_show_overlay"),
         ]
         z["opts2"] = self._build_opts(opt_defs2, 638, sx + 24, add)
-        z["audio_hint"] = (ctrl_x, 680, right - ctrl_x, 18)
+
+        # 行 H：录制音量滑块（两个音源各一条，录制中也可实时拖动）
+        yV = 684
+        z["label_volume"] = (label_x, yV + 8, label_w, 20)
+        vol_cols = []
+        gap_v = 14
+        col_w = (right - ctrl_x - gap_v) / 2.0
+        for i, (src, label_key) in enumerate((("sys", "vol_sys"), ("mic", "vol_mic"))):
+            cx = ctrl_x + i * (col_w + gap_v)
+            hit = (cx, yV, col_w, 36)
+            mini_label = (cx, yV + 8, 84, 20)
+            track = (cx + 88, yV + 16, col_w - 88 - 58, 8)
+            pct_rect = (cx + col_w - 58, yV + 8, 58, 20)
+            vol_cols.append((src, label_key, hit, mini_label, track, pct_rect))
+            add(f"vol:{src}", *hit)
+        z["vol_cols"] = vol_cols
+        z["volume_hint"] = (ctrl_x, 720, right - ctrl_x, 18)
+        z["audio_hint"] = (ctrl_x, 740, right - ctrl_x, 18)
 
         # 最近录制（空闲时可直接在卡片里给文件改名）
-        yR = 716
+        yR = 776
         z["recent"] = (sx, yR, sw, 78)
         z["recent_label"] = (sx + 24, yR + 11, 84, 16)
         z["recent_meta_top"] = (sx + 108, yR + 11, right - (sx + 108), 16)
@@ -590,7 +610,7 @@ class MainWindow:
         add("name_ok", *btn_name)
 
         # 页脚
-        z["footer"] = (24, 806, 832, 18)
+        z["footer"] = (24, 866, 832, 18)
 
         # 赞赏弹层（整窗遮罩 + 居中卡片）
         d_card = (238.0, 136.0, 404.0, 560.0)
@@ -1024,6 +1044,22 @@ class MainWindow:
         self._fill_round(hdc, rect, 16, bg, border, 1.0)
         self._text_line(hdc, label, rect, 13, weight, fg, DT_CENTER)
 
+    def _paint_volume_slider(self, hdc, src: str, label: str, hit, label_rect, track, pct_rect, val: int, channel_on: bool) -> None:
+        rid = f"vol:{src}"
+        hovered = self.hover_id == rid and self.capture_hk is None
+        pressed = self.pressed_id == rid
+        x, y, w, h = track
+        fill_col = C["accent"] if channel_on else C["muted"]
+        ratio = max(MIN_VOLUME, min(MAX_VOLUME, val)) / float(MAX_VOLUME)
+        self._fill_round(hdc, track, h / 2.0, C["input_bg"], C["input_hover"] if hovered else C["input_border"], 1.0)
+        if ratio > 0:
+            fill_w = max(float(h), w * ratio)
+            self._fill_round(hdc, (x, y, min(w, fill_w), h), h / 2.0, fill_col)
+        cx, cy = x + w * ratio, y + h / 2.0
+        self._circle(hdc, cx, cy, 7.5 if (hovered or pressed) else 7.0, C["accent"] if pressed else C["card"], fill_col, 2.0)
+        self._text_line(hdc, label, label_rect, 13, FW_NORMAL, C["text"], ellipsis=False)
+        self._text_line(hdc, f"{val}%", pct_rect, 13, FW_SEMIBOLD, C["text"], DT_RIGHT, ellipsis=False)
+
     def _paint_settings(self, hdc, snap) -> None:
         z = self.z
         locked = snap.state != RecorderState.IDLE
@@ -1150,6 +1186,13 @@ class MainWindow:
                     self._check(hdc, box[0] + 9, box[1] + 9, 8.6, C["card"], 2.0)
                 self._text_line(hdc, label, label_rect, 13, FW_NORMAL, label_color, ellipsis=False)
 
+        # ---- 行 H：录制音量（两路独立，录制中实时可调）
+        self._text_line(hdc, t("label_volume"), z["label_volume"], 14, FW_SEMIBOLD, C["text"])
+        for src, label_key, hit, label_rect, track, pct_rect in z["vol_cols"]:
+            val = self._cfg.system_volume if src == "sys" else self._cfg.mic_volume
+            channel_on = bool(self._cfg.capture_system if src == "sys" else self._cfg.capture_mic)
+            self._paint_volume_slider(hdc, src, t(label_key), hit, label_rect, track, pct_rect, val, channel_on)
+        self._text_line(hdc, t("volume_hint"), z["volume_hint"], 12, FW_NORMAL, C["text3"])
         self._text_line(hdc, t("audio_hint"), z["audio_hint"], 12, FW_NORMAL, C["text3"])
 
     def _paint_recent(self, hdc) -> None:
@@ -1262,6 +1305,9 @@ class MainWindow:
             return bool(self.latest and Path(self.latest["path"]).exists())
         if rid in ("name_ok", "name_field"):
             return idle and bool(self.latest and Path(self.latest["path"]).exists())
+        if rid.startswith("vol:"):
+            # 音量滑块在录制 / 回放缓冲中也保持可调
+            return True
         if rid.startswith("dur:") or rid.startswith("q:") or rid.startswith("rp:") or rid.startswith("opt:") or rid == "browse" or rid.startswith("hk:"):
             return idle
         return False
@@ -1297,7 +1343,11 @@ class MainWindow:
         if msg == WM_LBUTTONUP:
             self._on_lbutton_up(lparam)
             return 0
+        if msg == WM_MOUSEWHEEL:
+            self._on_mouse_wheel(wparam, lparam)
+            return 0
         if msg == WM_CAPTURECHANGED:
+            self._drag_vol = None
             if self.pressed_id is not None:
                 self.pressed_id = None
                 self._invalidate()
@@ -1305,7 +1355,7 @@ class MainWindow:
         if msg == WM_SETCURSOR:
             if loword(lparam) == HTCLIENT:
                 rid = self._region_under_cursor()
-                if rid and self._is_enabled(rid) and rid != "donate_backdrop":
+                if rid and self._is_enabled(rid) and rid != "donate_backdrop" and not rid.startswith("vol:"):
                     user32.SetCursor(self._hand_cursor())
                     return 1
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -1439,6 +1489,12 @@ class MainWindow:
             self._tracking_mouse = True
         x, y = signed_xy(lparam)
         rid = self._hit(x, y)
+        if self._drag_vol is not None:
+            self._set_volume(self._drag_vol.split(":", 1)[1], self._volume_from_x(self._drag_vol.split(":", 1)[1], x))
+            if self.hover_id != self._drag_vol:
+                self.hover_id = self._drag_vol
+                self._invalidate()
+            return
         if rid != self.hover_id:
             self.hover_id = rid
             self._invalidate()
@@ -1462,9 +1518,24 @@ class MainWindow:
         if rid and self._is_enabled(rid):
             self.pressed_id = rid
             user32.SetCapture(self.hwnd)
+            if rid.startswith("vol:"):
+                self._drag_vol = rid
+                src = rid.split(":", 1)[1]
+                self._set_volume(src, self._volume_from_x(src, x))
             self._invalidate()
 
     def _on_lbutton_up(self, lparam: int) -> None:
+        if self._drag_vol is not None:
+            drag_rid = self._drag_vol
+            self._drag_vol = None
+            self.pressed_id = None
+            if user32.GetCapture() == self.hwnd:
+                user32.ReleaseCapture()
+            x, _ = signed_xy(lparam)
+            src = drag_rid.split(":", 1)[1]
+            self._set_volume(src, self._volume_from_x(src, x))
+            self._invalidate()
+            return
         pressed = self.pressed_id
         was_captured = user32.GetCapture() == self.hwnd
         self.pressed_id = None
@@ -1484,6 +1555,21 @@ class MainWindow:
         if pressed and rid == pressed and self._is_enabled(pressed):
             self._activate(pressed)
         self._invalidate()
+
+    def _on_mouse_wheel(self, wparam: int, lparam: int) -> None:
+        if self._donate_open or self.capture_hk is not None:
+            return
+        pt = wt.POINT(*signed_xy(lparam))
+        if not user32.ScreenToClient(self.hwnd, ctypes.byref(pt)):
+            return
+        rid = self._hit(pt.x, pt.y)
+        if not rid or not rid.startswith("vol:") or not self._is_enabled(rid):
+            return
+        src = rid.split(":", 1)[1]
+        cur = self._cfg.system_volume if src == "sys" else self._cfg.mic_volume
+        hi = (int(wparam) >> 16) & 0xFFFF
+        delta = 5 if hi < 0x8000 else -5
+        self._set_volume(src, max(MIN_VOLUME, min(MAX_VOLUME, cur + delta)))
 
     # ------------------------------------------------------------------ 键盘与快捷键捕获
     def _on_capture_key(self, vk: int) -> None:
@@ -1971,6 +2057,29 @@ class MainWindow:
             self.flash = None
         self._invalidate()
 
+    def _volume_from_x(self, src: str, x: int) -> int:
+        for item in self.z["vol_cols"]:
+            if item[0] == src:
+                _, _, _, _, track, _ = item
+                tx, _, tw, _ = track
+                pos = (x / self.scale - tx) / max(1.0, tw)
+                return max(MIN_VOLUME, min(MAX_VOLUME, int(round(pos * MAX_VOLUME))))
+        return MAX_VOLUME
+
+    def _set_volume(self, src: str, val: int) -> None:
+        val = max(MIN_VOLUME, min(MAX_VOLUME, int(val)))
+        key = "system_volume" if src == "sys" else "mic_volume"
+        if getattr(self._cfg, key) == val:
+            return
+        try:
+            self._cfg = self.store.update(**{key: val})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("保存录制音量失败：%s", exc)
+            return
+        # 立即作用于正在录制 / 回放缓冲中的采集线程
+        self.recorder.set_audio_volumes(self._cfg.system_volume, self._cfg.mic_volume)
+        self._invalidate()
+
     def _apply_replay_seconds(self, secs: int) -> None:
         if not (MIN_REPLAY <= secs <= MAX_REPLAY):
             return
@@ -2085,6 +2194,8 @@ class MainWindow:
             draw_mouse=self._cfg.draw_mouse,
             system_audio=self._cfg.capture_system,
             mic_audio=self._cfg.capture_mic,
+            system_volume=self._cfg.system_volume,
+            mic_volume=self._cfg.mic_volume,
         )
         try:
             self.recorder.start(options)
@@ -2133,6 +2244,8 @@ class MainWindow:
             draw_mouse=self._cfg.draw_mouse,
             system_audio=self._cfg.capture_system,
             mic_audio=self._cfg.capture_mic,
+            system_volume=self._cfg.system_volume,
+            mic_volume=self._cfg.mic_volume,
             replay_seconds=self._cfg.replay_seconds,
         )
         try:
